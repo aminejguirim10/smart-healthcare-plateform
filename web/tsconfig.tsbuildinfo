@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/api.ts","./src/keycloak.ts","./src/main.tsx","./src/vite-env.d.ts","./src/components/modal.tsx","./src/pages/adminpage.tsx","./src/pages/assurancepage.tsx","./src/pages/dashboard.tsx","./src/pages/orchestrationpage.tsx","./src/pages/patienthomepage.tsx","./src/pages/rendezvouspage.tsx","./src/pages/telemetriepage.tsx"],"version":"5.9.3"}

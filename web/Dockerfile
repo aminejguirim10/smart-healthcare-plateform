@@ -1,0 +1,21 @@
+FROM node:22-alpine AS build
+WORKDIR /app
+ARG VITE_KEYCLOAK_URL=http://localhost:8180
+ARG VITE_KEYCLOAK_REALM=chu-atlas-demo
+ARG VITE_KEYCLOAK_CLIENT_ID=chu-atlas-web
+ARG VITE_GRAFANA_URL=http://localhost:9001
+ARG VITE_PROMETHEUS_URL=http://localhost:9090
+ENV VITE_KEYCLOAK_URL=$VITE_KEYCLOAK_URL
+ENV VITE_KEYCLOAK_REALM=$VITE_KEYCLOAK_REALM
+ENV VITE_KEYCLOAK_CLIENT_ID=$VITE_KEYCLOAK_CLIENT_ID
+ENV VITE_GRAFANA_URL=$VITE_GRAFANA_URL
+ENV VITE_PROMETHEUS_URL=$VITE_PROMETHEUS_URL
+COPY package.json ./
+RUN npm install
+COPY . .
+RUN npm run build
+
+FROM nginx:1.27-alpine
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=build /app/dist /usr/share/nginx/html
+EXPOSE 80
