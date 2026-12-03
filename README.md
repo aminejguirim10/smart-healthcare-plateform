@@ -176,5 +176,4 @@ Java 17, Spring Boot 3.4, Apache CXF, Spring GraphQL, gRPC Java, Spring Cloud Ga
 
 ## Contributeurs
 
-- Mohamed Amine Jguirim
-- Fares Tekaya
+Mohamed Amine Jguirim & Fares Tekaya
