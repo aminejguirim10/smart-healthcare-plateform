@@ -1,0 +1,54 @@
+syntax = "proto3";
+
+package telemetrie;
+
+option java_multiple_files = true;
+option java_package = "tn.atlas.sante.grpc.gen";
+option java_outer_classname = "TelemetrieProto";
+
+service TelemetrieService {
+  rpc StreamVitals (stream VitalSign) returns (Ack);
+  rpc SubscribeAlerts (SubscribeRequest) returns (stream MedicalAlert);
+  rpc LatestVitals (PatientId) returns (VitalSign);
+}
+
+message VitalSign {
+  string ins = 1;
+  string device_id = 2;
+  int64 timestamp_ms = 3;
+  int32 heart_rate = 4;
+  int32 spo2 = 5;
+  int32 systolic = 6;
+  int32 diastolic = 7;
+  double temperature = 8;
+  int32 respiratory_rate = 9;
+  bool fall_detected = 10;
+  optional bool supplemental_oxygen = 11;
+  optional bool altered_mental_status = 12;
+}
+
+message Ack {
+  string status = 1;
+  int32 received = 2;
+}
+
+message SubscribeRequest {
+  string ins = 1;
+}
+
+message PatientId {
+  string ins = 1;
+}
+
+message MedicalAlert {
+  string id = 1;
+  string ins = 2;
+  string type = 3;
+  string severity = 4;
+  string message = 5;
+  VitalSign vitals = 6;
+  int64 timestamp_ms = 7;
+  int32 news2_score = 8;
+  bool news2_complete = 9;
+  repeated string news2_details = 10;
+}
