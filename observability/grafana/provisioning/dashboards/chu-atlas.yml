@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: CHU Atlas
+    orgId: 1
+    folder: CHU Atlas
+    type: file
+    disableDeletion: true
+    editable: false
+    options:
+      path: /var/lib/grafana/dashboards

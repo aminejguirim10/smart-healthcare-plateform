@@ -1,0 +1,15 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: chu-atlas-services
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets:
+          - gateway:9091
+          - rest-portail:9091
+          - graphql-dashboard:9091
+          - soap-assurance:9091
+          - grpc-telemetrie:9091
+          - orchestrator:9091
