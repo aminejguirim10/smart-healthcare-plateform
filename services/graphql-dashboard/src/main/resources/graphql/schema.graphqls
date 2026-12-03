@@ -1,0 +1,59 @@
+enum NiveauRisque { FAIBLE, MODERE, ELEVE, CRITIQUE }
+
+type ConstantesVitales {
+  horodatage: String!
+  frequenceCardiaque: Int!
+  saturation: Int!
+  tensionSys: Int!
+  tensionDia: Int!
+  temperature: Float!
+  frequenceRespiratoire: Int!
+  chuteDetectee: Boolean!
+}
+
+type Alerte {
+  id: ID!
+  type: String!
+  gravite: NiveauRisque!
+  message: String!
+  horodatage: String!
+  news2Score: Int!
+  news2Complete: Boolean!
+  news2Details: [String!]!
+}
+
+type Traitement {
+  medicament: String!
+  posologie: String!
+  depuis: String!
+}
+
+type DossierMedical {
+  ins: ID!
+  nom: String!
+  prenom: String!
+  age: Int!
+  serviceHospitalier: String!
+  pathologie: String!
+  risque: NiveauRisque!
+  profil: String!
+  constantes: ConstantesVitales
+  alertes: [Alerte!]!
+  traitements: [Traitement!]!
+  historiqueSoins: [String!]!
+}
+
+type FicheIntervention {
+  ins: ID!
+  patient: DossierMedical!
+  synthese: String!
+  priorite: NiveauRisque!
+  constantes: ConstantesVitales
+  alertesRecentes: [Alerte!]!
+}
+
+type Query {
+  patient(ins: ID!): DossierMedical
+  patients(service: String, pathologie: String, risque: NiveauRisque): [DossierMedical!]!
+  ficheIntervention(ins: ID!): FicheIntervention
+}

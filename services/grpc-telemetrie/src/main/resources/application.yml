@@ -1,0 +1,32 @@
+server:
+  port: 8084
+spring:
+  application:
+    name: grpc-telemetrie
+grpc:
+  server:
+    port: 9090
+    reflection-service-enabled: true
+management:
+  server:
+    port: ${MANAGEMENT_SERVER_PORT:9091}
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        http:
+          server:
+            requests: true
+security:
+  jwt:
+    issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/chu-atlas-demo}
+    jwk-set-uri: ${KEYCLOAK_JWKS_URI:http://localhost:8180/realms/chu-atlas-demo/protocol/openid-connect/certs}
+    audience: ${KEYCLOAK_AUDIENCE:chu-atlas-api}
+logging:
+  pattern:
+    level: "%5p [${spring.application.name:},%X{correlationId:-}]"
