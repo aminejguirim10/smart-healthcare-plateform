@@ -1,0 +1,364 @@
+x-keycloak-environment: &keycloak-environment
+  KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-http://localhost:8180/realms/chu-atlas-demo}
+  KEYCLOAK_JWKS_URI: ${KEYCLOAK_JWKS_URI:-http://keycloak:8080/realms/chu-atlas-demo/protocol/openid-connect/certs}
+  KEYCLOAK_AUDIENCE: ${KEYCLOAK_AUDIENCE:-chu-atlas-api}
+
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.3.2
+    command: ["start-dev", "--http-port=8080", "--hostname=http://localhost:8180", "--hostname-strict=false"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:?Set KEYCLOAK_ADMIN_USERNAME in .env}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Set KEYCLOAK_ADMIN_PASSWORD in .env}
+      KC_HEALTH_ENABLED: "true"
+    ports:
+      - "${KEYCLOAK_PORT:-8180}:8080"
+    volumes:
+      - keycloak-data:/opt/keycloak/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - "bash -ec 'exec 3<>/dev/tcp/127.0.0.1/9000 && printf \"GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && grep -q \"200 OK\" <&3'"
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  keycloak-provision:
+    image: quay.io/keycloak/keycloak:26.3.2
+    entrypoint: ["/bin/bash", "/opt/keycloak/provision-realm.sh"]
+    environment:
+      KEYCLOAK_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:?Set KEYCLOAK_ADMIN_USERNAME in .env}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Set KEYCLOAK_ADMIN_PASSWORD in .env}
+      KEYCLOAK_SERVICE_CLIENT_SECRET: ${KEYCLOAK_SERVICE_CLIENT_SECRET:?Set KEYCLOAK_SERVICE_CLIENT_SECRET in .env}
+      KEYCLOAK_ADMIN_API_CLIENT_SECRET: ${KEYCLOAK_ADMIN_API_CLIENT_SECRET:-}
+      DEMO_CLINICIAN_PASSWORD: ${DEMO_CLINICIAN_PASSWORD:?Set DEMO_CLINICIAN_PASSWORD in .env}
+      DEMO_PATIENT_PASSWORD: ${DEMO_PATIENT_PASSWORD:?Set DEMO_PATIENT_PASSWORD in .env}
+      DEMO_ADMIN_PASSWORD: ${DEMO_ADMIN_PASSWORD:-}
+      CLINICIAN_USERNAME: ${CLINICIAN_USERNAME:-dr-salma-ben-youssef}
+      PATIENT_USERNAME: ${PATIENT_USERNAME:-amina-ben-salem}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin-atlas}
+      DEMO_PATIENT_IDS: ${DEMO_PATIENT_IDS:-90000001,90000002,90000003,90000004,90000005}
+      WEB_ORIGIN: http://localhost:${WEB_PORT:-3000}
+    volumes:
+      - ./keycloak/provision-realm.sh:/opt/keycloak/provision-realm.sh:ro
+    depends_on:
+      keycloak:
+        condition: service_healthy
+    restart: "no"
+
+  soap-assurance:
+    build: ./services/soap-assurance
+    environment:
+      <<: *keycloak-environment
+      SOAP_DB_URL: jdbc:postgresql://postgres-soap:5432/assurance
+      SOAP_DB_USERNAME: ${SOAP_DB_USERNAME:-assurance}
+      SOAP_DB_PASSWORD: ${SOAP_DB_PASSWORD:?Set SOAP_DB_PASSWORD in .env}
+    networks:
+      - default
+      - soap-persistence
+    depends_on:
+      keycloak-provision:
+        condition: service_completed_successfully
+      postgres-soap:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:9091/actuator/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 20s
+
+  postgres-soap:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: assurance
+      POSTGRES_USER: ${SOAP_DB_USERNAME:-assurance}
+      POSTGRES_PASSWORD: ${SOAP_DB_PASSWORD:?Set SOAP_DB_PASSWORD in .env}
+    volumes:
+      - soap-postgres-data:/var/lib/postgresql/data
+    networks:
+      - soap-persistence
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+
+  rest-portail:
+    build: ./services/rest-portail
+    environment:
+      <<: *keycloak-environment
+      PORTAL_DB_URL: jdbc:postgresql://postgres-portal:5432/portail
+      PORTAL_DB_USERNAME: ${PORTAL_DB_USERNAME:-portal}
+      PORTAL_DB_PASSWORD: ${PORTAL_DB_PASSWORD:?Set PORTAL_DB_PASSWORD; see .env.example}
+    networks:
+      - default
+      - portal-persistence
+    depends_on:
+      keycloak-provision:
+        condition: service_completed_successfully
+      postgres-portal:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:9091/actuator/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 20s
+
+  postgres-portal:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: portail
+      POSTGRES_USER: ${PORTAL_DB_USERNAME:-portal}
+      POSTGRES_PASSWORD: ${PORTAL_DB_PASSWORD:?Set PORTAL_DB_PASSWORD; see .env.example}
+    volumes:
+      - portal-postgres-data:/var/lib/postgresql/data
+    networks:
+      - portal-persistence
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+
+  graphql-dashboard:
+    build: ./services/graphql-dashboard
+    environment:
+      <<: *keycloak-environment
+      GRAPHQL_DB_URL: jdbc:postgresql://postgres-graphql:5432/graphql
+      GRAPHQL_DB_USERNAME: ${GRAPHQL_DB_USERNAME:-graphql}
+      GRAPHQL_DB_PASSWORD: ${GRAPHQL_DB_PASSWORD:?Set GRAPHQL_DB_PASSWORD in .env}
+    networks:
+      - default
+      - graphql-persistence
+    depends_on:
+      keycloak-provision:
+        condition: service_completed_successfully
+      postgres-graphql:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:9091/actuator/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 20s
+
+  postgres-graphql:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: graphql
+      POSTGRES_USER: ${GRAPHQL_DB_USERNAME:-graphql}
+      POSTGRES_PASSWORD: ${GRAPHQL_DB_PASSWORD:?Set GRAPHQL_DB_PASSWORD in .env}
+    volumes:
+      - graphql-postgres-data:/var/lib/postgresql/data
+    networks:
+      - graphql-persistence
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+
+  grpc-telemetrie:
+    build: ./services/grpc-telemetrie
+    environment: *keycloak-environment
+    depends_on:
+      keycloak-provision:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:9091/actuator/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 20s
+
+  orchestrator:
+    build: ./services/orchestrator
+    environment:
+      <<: *keycloak-environment
+      ORCHESTRATOR_SERVICE_TOKEN: ${ORCHESTRATOR_SERVICE_TOKEN:-}
+      KEYCLOAK_TOKEN_URI: http://keycloak:8080/realms/chu-atlas-demo/protocol/openid-connect/token
+      KEYCLOAK_SERVICE_CLIENT_ID: orchestrator-workflow
+      KEYCLOAK_SERVICE_CLIENT_SECRET: ${KEYCLOAK_SERVICE_CLIENT_SECRET:?Set KEYCLOAK_SERVICE_CLIENT_SECRET in .env}
+      ORCHESTRATOR_DB_URL: jdbc:postgresql://postgres-orchestrator:5432/orchestrator
+      ORCHESTRATOR_DB_USERNAME: ${ORCHESTRATOR_DB_USERNAME:-orchestrator}
+      ORCHESTRATOR_DB_PASSWORD: ${ORCHESTRATOR_DB_PASSWORD:?Set ORCHESTRATOR_DB_PASSWORD in .env}
+      LEGACY_WORKFLOW_DB_PASSWORD: ${LEGACY_WORKFLOW_DB_PASSWORD:-}
+      SOAP_URL: http://soap-assurance:8081/ws/dossier-patient
+      REST_URL: http://rest-portail:8082
+      GRAPHQL_URL: http://graphql-dashboard:8083/graphql
+      GRAPHQL_INTERNAL: http://graphql-dashboard:8083
+      GRPC_ADDRESS: static://grpc-telemetrie:9090
+    volumes:
+      - orchestrator-workflow-data:/app/data
+    networks:
+      - default
+      - orchestrator-persistence
+    depends_on:
+      keycloak-provision:
+        condition: service_completed_successfully
+      postgres-orchestrator:
+        condition: service_healthy
+      soap-assurance:
+        condition: service_healthy
+      rest-portail:
+        condition: service_healthy
+      graphql-dashboard:
+        condition: service_healthy
+      grpc-telemetrie:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:9091/actuator/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 20s
+
+  postgres-orchestrator:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: orchestrator
+      POSTGRES_USER: ${ORCHESTRATOR_DB_USERNAME:-orchestrator}
+      POSTGRES_PASSWORD: ${ORCHESTRATOR_DB_PASSWORD:?Set ORCHESTRATOR_DB_PASSWORD in .env}
+    volumes:
+      - orchestrator-postgres-data:/var/lib/postgresql/data
+    networks:
+      - orchestrator-persistence
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+
+  gateway:
+    build: ./services/gateway
+    ports: ["${GATEWAY_PORT:-8000}:8080"]
+    environment:
+      <<: *keycloak-environment
+      SERVER_PORT: "8080"
+      REST_URI: http://rest-portail:8082
+      GRAPHQL_URI: http://graphql-dashboard:8083
+      ORCH_URI: http://orchestrator:8085
+      TELEMETRIE_URI: http://grpc-telemetrie:8084
+      SOAP_URI: http://soap-assurance:8081
+      PROMETHEUS_URI: http://prometheus:9090
+      KEYCLOAK_ADMIN_BASE_URL: http://keycloak:8080
+      KEYCLOAK_REALM: chu-atlas-demo
+      KEYCLOAK_ADMIN_API_CLIENT_ID: chu-atlas-admin-api
+      KEYCLOAK_ADMIN_API_CLIENT_SECRET: ${KEYCLOAK_ADMIN_API_CLIENT_SECRET:-}
+      DEMO_PATIENT_IDS: ${DEMO_PATIENT_IDS:-90000001,90000002,90000003,90000004,90000005}
+    depends_on:
+      keycloak-provision:
+        condition: service_completed_successfully
+      rest-portail:
+        condition: service_healthy
+      graphql-dashboard:
+        condition: service_healthy
+      orchestrator:
+        condition: service_healthy
+      grpc-telemetrie:
+        condition: service_healthy
+      soap-assurance:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:9091/actuator/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 20s
+
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    ports:
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --web.enable-lifecycle
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    depends_on:
+      gateway:
+        condition: service_healthy
+      rest-portail:
+        condition: service_healthy
+      graphql-dashboard:
+        condition: service_healthy
+      soap-assurance:
+        condition: service_healthy
+      grpc-telemetrie:
+        condition: service_healthy
+      orchestrator:
+        condition: service_healthy
+
+  grafana:
+    image: grafana/grafana:11.5.2
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD in .env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-9001}:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  iot-simulator:
+    build: ./iot-simulator
+    environment:
+      GRPC_TARGET: grpc-telemetrie:9090
+      SIMULATE_FALL: ${SIMULATE_FALL:-false}
+      SIMULATE_CRITICAL_ALERTS: ${SIMULATE_CRITICAL_ALERTS:-false}
+    depends_on:
+      - grpc-telemetrie
+
+  web:
+    build:
+      context: ./web
+      args:
+        VITE_KEYCLOAK_URL: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8180}
+        VITE_KEYCLOAK_REALM: chu-atlas-demo
+        VITE_KEYCLOAK_CLIENT_ID: chu-atlas-web
+        VITE_GRAFANA_URL: ${GRAFANA_PUBLIC_URL:-http://localhost:${GRAFANA_PORT:-9001}}
+        VITE_PROMETHEUS_URL: ${PROMETHEUS_PUBLIC_URL:-http://localhost:${PROMETHEUS_PORT:-9090}}
+    ports: ["${WEB_PORT:-3000}:80"]
+    depends_on:
+      - gateway
+      - keycloak
+
+volumes:
+  portal-postgres-data:
+  graphql-postgres-data:
+  soap-postgres-data:
+  orchestrator-postgres-data:
+  orchestrator-workflow-data:
+  keycloak-data:
+  prometheus-data:
+  grafana-data:
+
+networks:
+  portal-persistence:
+    internal: true
+  graphql-persistence:
+    internal: true
+  soap-persistence:
+    internal: true
+  orchestrator-persistence:
+    internal: true
