@@ -1,0 +1,75 @@
+server:
+  port: ${SERVER_PORT:8000}
+spring:
+  application:
+    name: api-gateway
+  cloud:
+    gateway:
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowedOriginPatterns: "*"
+            allowedMethods: "*"
+            allowedHeaders: "*"
+            allowCredentials: false
+      routes:
+        - id: rest-portail
+          uri: ${REST_URI:http://localhost:8082}
+          predicates:
+            - Path=/api/patients/**,/api/creneaux/**,/api/rendez-vous/**,/api/ordonnances/**,/api/urgences/**
+        - id: rest-docs
+          uri: ${REST_URI:http://localhost:8082}
+          predicates:
+            - Path=/v3/api-docs/**,/swagger-ui/**,/swagger-ui.html
+        - id: graphql
+          uri: ${GRAPHQL_URI:http://localhost:8083}
+          predicates:
+            - Path=/graphql,/graphiql,/graphiql/**
+        - id: orchestrateur
+          uri: ${ORCH_URI:http://localhost:8085}
+          predicates:
+            - Path=/api/orchestrateur/**
+        - id: telemetrie
+          uri: ${TELEMETRIE_URI:http://localhost:8084}
+          predicates:
+            - Path=/api/telemetrie/**
+        - id: admin-monitoring-targets
+          uri: ${PROMETHEUS_URI:http://localhost:9090}
+          predicates:
+            - Path=/api/admin/monitoring/targets
+          filters:
+            - SetPath=/api/v1/targets
+        - id: soap
+          uri: ${SOAP_URI:http://localhost:8081}
+          predicates:
+            - Path=/ws/**
+app:
+  keycloak-admin:
+    url: ${KEYCLOAK_ADMIN_BASE_URL:http://localhost:8180}
+    realm: ${KEYCLOAK_REALM:chu-atlas-demo}
+    client-id: ${KEYCLOAK_ADMIN_API_CLIENT_ID:chu-atlas-admin-api}
+    client-secret: ${KEYCLOAK_ADMIN_API_CLIENT_SECRET:}
+  synthetic-patient-ids: ${DEMO_PATIENT_IDS:90000001,90000002,90000003,90000004,90000005}
+management:
+  server:
+    port: ${MANAGEMENT_SERVER_PORT:9091}
+  endpoints:
+    web:
+      exposure:
+        include: health,info,gateway,prometheus
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        http:
+          server:
+            requests: true
+security:
+  jwt:
+    issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/chu-atlas-demo}
+    jwk-set-uri: ${KEYCLOAK_JWKS_URI:http://localhost:8180/realms/chu-atlas-demo/protocol/openid-connect/certs}
+    audience: ${KEYCLOAK_AUDIENCE:chu-atlas-api}
+logging:
+  pattern:
+    level: "%5p [${spring.application.name:},%X{correlationId:-}]"
