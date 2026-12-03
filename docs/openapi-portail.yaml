@@ -1,0 +1,328 @@
+openapi: 3.0.3
+info:
+  title: CHU Atlas - Portail Patient REST
+  version: 1.0.0
+  description: API du portail patient, des rendez-vous, des ordonnances et des urgences.
+servers:
+  - url: http://localhost:8000
+    description: API Gateway
+tags:
+  - name: Patients
+  - name: Rendez-vous
+  - name: Ordonnances
+  - name: Urgences
+paths:
+  /api/patients:
+    get:
+      tags: [Patients]
+      operationId: listerPatients
+      summary: Lister les patients
+      responses:
+        "200":
+          description: Patients du portail
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PatientProfil"
+  /api/patients/{ins}:
+    parameters:
+      - $ref: "#/components/parameters/Ins"
+    get:
+      tags: [Patients]
+      operationId: consulterPatient
+      summary: Consulter le profil d'un patient
+      responses:
+        "200":
+          description: Profil patient
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PatientProfil"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Patients]
+      operationId: modifierPatient
+      summary: Mettre à jour les coordonnées d'un patient
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PatientUpdate"
+      responses:
+        "200":
+          description: Profil mis à jour
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PatientProfil"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/creneaux:
+    get:
+      tags: [Rendez-vous]
+      operationId: listerCreneaux
+      summary: Lister les créneaux disponibles
+      parameters:
+        - in: query
+          name: specialite
+          schema:
+            type: string
+          description: Filtrer par spécialité
+      responses:
+        "200":
+          description: Créneaux, avec leur disponibilité
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Creneau"
+  /api/rendez-vous:
+    get:
+      tags: [Rendez-vous]
+      operationId: listerRendezVous
+      summary: Lister les rendez-vous
+      parameters:
+        - in: query
+          name: ins
+          schema:
+            type: string
+          description: Filtrer par INS
+      responses:
+        "200":
+          description: Rendez-vous correspondants
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RendezVous"
+    post:
+      tags: [Rendez-vous]
+      operationId: creerRendezVous
+      summary: Réserver un créneau
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RendezVousRequest"
+      responses:
+        "200":
+          description: Rendez-vous confirmé
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RendezVous"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /api/rendez-vous/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+    put:
+      tags: [Rendez-vous]
+      operationId: modifierRendezVous
+      summary: Modifier un rendez-vous et/ou son créneau
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RendezVousUpdate"
+      responses:
+        "200":
+          description: Rendez-vous modifié
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RendezVous"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    delete:
+      tags: [Rendez-vous]
+      operationId: annulerRendezVous
+      summary: Annuler un rendez-vous et libérer son créneau
+      responses:
+        "200":
+          description: Rendez-vous annulé
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/ordonnances:
+    get:
+      tags: [Ordonnances]
+      operationId: consulterOrdonnances
+      summary: Consulter l'historique des ordonnances d'un patient
+      parameters:
+        - $ref: "#/components/parameters/InsQuery"
+      responses:
+        "200":
+          description: Historique des ordonnances
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Ordonnance"
+  /api/urgences/ambulance:
+    get:
+      tags: [Urgences]
+      operationId: listerMissionsAmbulance
+      summary: Lister les missions d'ambulance
+      responses:
+        "200":
+          description: Missions enregistrées
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AmbulanceMission"
+    post:
+      tags: [Urgences]
+      operationId: declencherAmbulance
+      summary: Déclencher une ambulance et rechercher un créneau d'urgence
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: false
+          schema:
+            type: string
+          description: Réutiliser la mission créée lors d'une répétition de la même demande
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AmbulanceRequest"
+      responses:
+        "200":
+          description: Mission créée
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AmbulanceMission"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Clé d'idempotence réutilisée avec une demande différente
+components:
+  parameters:
+    Ins:
+      in: path
+      name: ins
+      required: true
+      schema:
+        type: string
+        example: "90000001"
+    InsQuery:
+      in: query
+      name: ins
+      required: true
+      schema:
+        type: string
+        example: "90000001"
+  responses:
+    BadRequest:
+      description: Requête invalide
+    NotFound:
+      description: Ressource ou patient introuvable
+    Conflict:
+      description: Créneau indisponible ou conflit de réservation
+  schemas:
+    PatientProfil:
+      type: object
+      properties:
+        ins: { type: string }
+        nom: { type: string }
+        prenom: { type: string }
+        telephone: { type: string }
+        email: { type: string, format: email }
+        adresse: { type: string }
+        ville: { type: string }
+        serviceHospitalier: { type: string }
+    PatientUpdate:
+      type: object
+      description: Seuls les champs fournis sont modifiés.
+      properties:
+        telephone: { type: string }
+        email: { type: string, format: email }
+        adresse: { type: string }
+        ville: { type: string }
+    Creneau:
+      type: object
+      properties:
+        id: { type: string }
+        specialite: { type: string }
+        praticien: { type: string }
+        debut:
+          type: string
+          description: Date-heure locale au format yyyy-MM-dd'T'HH:mm.
+        disponible: { type: boolean }
+    RendezVousRequest:
+      type: object
+      required: [ins, creneauId, motif]
+      properties:
+        ins: { type: string }
+        creneauId: { type: string }
+        motif: { type: string }
+    RendezVousUpdate:
+      type: object
+      required: [creneauId]
+      properties:
+        creneauId: { type: string }
+        motif: { type: string }
+    RendezVous:
+      type: object
+      properties:
+        id: { type: string }
+        ins: { type: string }
+        creneauId: { type: string }
+        specialite: { type: string }
+        praticien: { type: string }
+        debut: { type: string }
+        motif: { type: string }
+        statut: { type: string, enum: [CONFIRME, MODIFIE] }
+    Ordonnance:
+      type: object
+      properties:
+        id: { type: string }
+        ins: { type: string }
+        date: { type: string, format: date }
+        praticien: { type: string }
+        medicaments:
+          type: array
+          items: { type: string }
+        renouvelable: { type: string }
+    AmbulanceRequest:
+      type: object
+      required: [ins, priorite]
+      properties:
+        ins: { type: string }
+        priorite: { type: string, enum: [FAIBLE, MODERE, ELEVE, CRITIQUE] }
+        motif: { type: string }
+    AmbulanceMission:
+      type: object
+      properties:
+        id: { type: string }
+        ins: { type: string }
+        priorite: { type: string }
+        destination: { type: string }
+        statut: { type: string, example: EN_ROUTE }
+        etaMinutes: { type: string }
+        horodatage: { type: string, format: date-time }
